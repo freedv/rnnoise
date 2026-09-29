@@ -42,6 +42,16 @@
 #define OPUS_ARCHMASK 3
 int rnn_select_arch(void);
 
+#elif defined(RNN_ENABLE_ARM_RTCD)
+
+#include "arm/armcpu.h"
+/* We currently support 2 AArch64 variants:
+ * arch[0] -> NEON
+ * arch[1] -> NEON with the dot product instructions (ARMv8.2 FEAT_DotProd)
+ */
+#define OPUS_ARCHMASK 1
+int rnn_select_arch(void);
+
 #else
 #define OPUS_ARCHMASK 0
 

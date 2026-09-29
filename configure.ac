@@ -100,6 +100,40 @@ AS_IF([test "$enable_x86_rtcd" = "yes"], [
   AC_DEFINE([CPU_INFO_BY_ASM], [1], [RTCD from ASM only for now])
 ])
 
+dnl AArch64: build the DNN kernels a second time with the dot product instructions
+dnl (ARMv8.2 FEAT_DotProd) and pick between them at runtime.
+OPUS_ARM_DOTPROD_CFLAGS='-march=armv8.2-a+dotprod'
+AC_SUBST([OPUS_ARM_DOTPROD_CFLAGS])
+AC_ARG_ENABLE([arm-rtcd],
+  AS_HELP_STRING([--enable-arm-rtcd], [AArch64 rtcd (dot product instructions)]),,
+  enable_arm_rtcd=no)
+
+AS_IF([test "$enable_arm_rtcd" = "yes"], [
+  AC_MSG_CHECKING([whether the compiler supports AArch64 dot product intrinsics with $OPUS_ARM_DOTPROD_CFLAGS])
+  save_CFLAGS="$CFLAGS"
+  CFLAGS="$CFLAGS $OPUS_ARM_DOTPROD_CFLAGS"
+  AC_COMPILE_IFELSE([AC_LANG_PROGRAM([[
+#include <arm_neon.h>
+#if !defined(__aarch64__) && !defined(_M_ARM64)
+#error not AArch64
+#endif
+#ifndef __ARM_FEATURE_DOTPROD
+#error no dot product
+#endif
+  ]], [[
+    int32x4_t acc = vdupq_n_s32(0);
+    int8x16_t a = vdupq_n_s8(1);
+    acc = vdotq_s32(acc, a, a);
+    return vgetq_lane_s32(acc, 0);
+  ]])], [AC_MSG_RESULT([yes])], [
+    AC_MSG_RESULT([no])
+    AC_MSG_ERROR([--enable-arm-rtcd needs an AArch64 compiler that supports $OPUS_ARM_DOTPROD_CFLAGS])
+  ])
+  CFLAGS="$save_CFLAGS"
+  AC_DEFINE([RNN_ENABLE_ARM_RTCD], [1], [Enable AArch64 rtcd])
+])
+AM_CONDITIONAL([RNN_ENABLE_ARM_RTCD], [test "$enable_arm_rtcd" = "yes"])
+
 AS_CASE(["$ac_cv_search_lrintf"],
   ["no"],[],
   ["none required"],[],
@@ -142,6 +176,8 @@ AC_MSG_NOTICE([
   $PACKAGE_NAME $PACKAGE_VERSION: Automatic configuration OK.
 
     Assertions ................... ${enable_assertions}
+    x86 RTCD ..................... ${enable_x86_rtcd}
+    AArch64 RTCD ................. ${enable_arm_rtcd}
 
     Hidden visibility ............ ${cc_cv_flag_visibility}
 

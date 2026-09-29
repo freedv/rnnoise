@@ -25,7 +25,9 @@ noinst_HEADERS = src/arch.h  \
 		 src/vec_avx.h \
 		 src/x86/x86_arch_macros.h \
 		 src/x86/x86cpu.h \
-		 src/x86/dnn_x86.h
+		 src/x86/dnn_x86.h \
+		 src/arm/armcpu.h \
+		 src/arm/dnn_arm.h
 
 RNNOISE_SOURCES = \
 	src/denoise.c \
@@ -47,6 +49,15 @@ X86_RTCD = src/x86/x86_dnn_map.c \
 
 if RNN_ENABLE_X86_RTCD
 RNNOISE_SOURCES += $(X86_RTCD) $(RNNOISE_SOURCES_SSE4_1) $(RNNOISE_SOURCES_AVX2)
+endif
+
+RNNOISE_SOURCES_DOTPROD = src/arm/nnet_dotprod.c
+
+ARM_RTCD = src/arm/arm_dnn_map.c \
+	   src/arm/armcpu.c
+
+if RNN_ENABLE_ARM_RTCD
+RNNOISE_SOURCES += $(ARM_RTCD) $(RNNOISE_SOURCES_DOTPROD)
 endif
 
 librnnoise_la_SOURCES = $(RNNOISE_SOURCES)
@@ -167,4 +178,9 @@ $(SSE4_1_OBJ): CFLAGS += $(OPUS_X86_SSE4_1_CFLAGS)
 
 AVX2_OBJ = $(RNNOISE_SOURCES_AVX2:.c=.lo)
 $(AVX2_OBJ): CFLAGS += $(OPUS_X86_AVX2_CFLAGS)
+endif
+
+if RNN_ENABLE_ARM_RTCD
+DOTPROD_OBJ = $(RNNOISE_SOURCES_DOTPROD:.c=.lo)
+$(DOTPROD_OBJ): CFLAGS += $(OPUS_ARM_DOTPROD_CFLAGS)
 endif
