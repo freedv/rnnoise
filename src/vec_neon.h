@@ -443,17 +443,45 @@ static inline void sparse_cgemv8x4(float *_out, const opus_int8 *w, const int *i
       acc0 = vdupq_n_s32(0);
       acc1 = vdupq_n_s32(0);
       colblocks = *idx++;
-      for (j=0;j<colblocks;j++)
+      /* Two column blocks per iteration into separate accumulators, so consecutive
+         dot products don't wait on each other's results (as cgemv8x4() does). The
+         accumulators are integers, so the result is unchanged. */
       {
-         int pos;
-         pos = (*idx++);
-         int8x16_t vw0, vw1, vx;
-         vx = (int8x16_t)vld1q_dup_s32((int*)(void*)&x[pos]);
-         vw0 = vld1q_s8(w);
-         vw1 = vld1q_s8(&w[16]);
-         acc0 = vdotprod(acc0, vw0, vx);
-         acc1 = vdotprod(acc1, vw1, vx);
-         w += 32;
+         int32x4_t acc2 = vdupq_n_s32(0);
+         int32x4_t acc3 = vdupq_n_s32(0);
+         for (j=0;j<colblocks-1;j+=2)
+         {
+            int pos0, pos1;
+            int8x16_t vw0, vw1, vw2, vw3, vx0, vx1;
+            pos0 = idx[0];
+            pos1 = idx[1];
+            idx += 2;
+            vx0 = (int8x16_t)vld1q_dup_s32((int*)(void*)&x[pos0]);
+            vx1 = (int8x16_t)vld1q_dup_s32((int*)(void*)&x[pos1]);
+            vw0 = vld1q_s8(w);
+            vw1 = vld1q_s8(&w[16]);
+            vw2 = vld1q_s8(&w[32]);
+            vw3 = vld1q_s8(&w[48]);
+            acc0 = vdotprod(acc0, vw0, vx0);
+            acc1 = vdotprod(acc1, vw1, vx0);
+            acc2 = vdotprod(acc2, vw2, vx1);
+            acc3 = vdotprod(acc3, vw3, vx1);
+            w += 64;
+         }
+         for (;j<colblocks;j++)
+         {
+            int pos;
+            pos = (*idx++);
+            int8x16_t vw0, vw1, vx;
+            vx = (int8x16_t)vld1q_dup_s32((int*)(void*)&x[pos]);
+            vw0 = vld1q_s8(w);
+            vw1 = vld1q_s8(&w[16]);
+            acc0 = vdotprod(acc0, vw0, vx);
+            acc1 = vdotprod(acc1, vw1, vx);
+            w += 32;
+         }
+         acc0 = vaddq_s32(acc0, acc2);
+         acc1 = vaddq_s32(acc1, acc3);
       }
       vst1q_f32(&_out[i], vmulq_f32(vld1q_f32(&scale[i]), vcvtq_f32_s32(acc0)));
       vst1q_f32(&_out[i+4], vmulq_f32(vld1q_f32(&scale[i+4]), vcvtq_f32_s32(acc1)));
